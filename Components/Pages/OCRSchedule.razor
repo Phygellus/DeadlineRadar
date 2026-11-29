@@ -1,0 +1,123 @@
+@page "/ocr"
+@rendermode InteractiveServer
+@using DeadlineRadar.Models
+@using DeadlineRadar.Data
+@using System.Text.RegularExpressions
+@using Microsoft.AspNetCore.Components.Forms
+@inject ApplicationDbContext Db
+
+<PageTitle>OCR Schedule — Deadline Radar</PageTitle>
+
+<div class="page">
+    <div class="page-header">
+        <div>
+            <h1>OCR Schedule</h1>
+            <span class="subtitle">Upload a photo of your study load — we'll parse the classes</span>
+        </div>
+    </div>
+
+    <div class="grid grid-2">
+        <div class="card">
+            <h3 class="card-title">1. Upload Image</h3>
+            <InputFile OnChange="OnFileSelected" accept="image/*" class="form-control" />
+            @if (!string.IsNullOrEmpty(previewUrl))
+            {
+                <img src="@previewUrl" alt="preview"
+                     style="margin-top:1rem; max-width:100%; border-radius:8px; border:1px solid var(--dr-border);" />
+            }
+            <div style="margin-top:1rem;">
+                <button class="btn btn-primary" disabled="@(imageBytes is null || isProcessing)" @onclick="RunOcr">
+                    @(isProcessing ? "Parsing…" : "Run OCR")
+                </button>
+            </div>
+            <p style="font-size:.8rem; color:var(--dr-text-muted); margin-top:1rem;">
+                <strong>Note:</strong> Plug in Tesseract / IronOcr / Azure Computer Vision inside <code>RunOcr</code>.
+                For now, this demo uses a simple regex-based text pass.
+            </p>
+        </div>
+
+        <div class="card">
+            <h3 class="card-title">2. Parsed Courses</h3>
+            @if (parsed.Count == 0)
+            {
+                <p style="color:var(--dr-text-muted);">Nothing parsed yet.</p>
+            }
+            else
+            {
+                @foreach (var c in parsed)
+                {
+                    <div style="padding:.5rem 0; border-bottom:1px solid var(--dr-border);">
+                        <strong>@c.CourseCode</strong> — @c.CourseName
+                        <div style="font-size:.8rem; color:var(--dr-text-muted);">@c.Instructor · @c.Room</div>
+                    </div>
+                }
+                <button class="btn btn-primary" style="margin-top:1rem;" @onclick="SaveParsed">
+                    Save @parsed.Count Course(s)
+                </button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private byte[]? imageBytes;
+    private string? previewUrl;
+    private bool isProcessing;
+    private List<Course> parsed = new();
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        using var ms = new MemoryStream();
+        await file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024).CopyToAsync(ms);
+        imageBytes = ms.ToArray();
+        previewUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(imageBytes)}";
+        parsed.Clear();
+    }
+
+    private async Task RunOcr()
+    {
+        if (imageBytes is null) return;
+        isProcessing = true;
+
+        // ── TODO: Replace with real OCR call. Example with Tesseract:
+        // using var engine = new TesseractEngine(@"./tessdata", "eng", EngineMode.Default);
+        // using var pix = Pix.LoadFromMemory(imageBytes);
+        // using var page = engine.Process(pix);
+        // string rawText = page.GetText();
+
+        string rawText = string.Empty; // stub
+        parsed = ParseSchedule(rawText);
+        isProcessing = false;
+    }
+
+    private static List<Course> ParseSchedule(string text)
+    {
+        var list = new List<Course>();
+        if (string.IsNullOrWhiteSpace(text)) return list;
+
+        // Example regex: "CS101 – Intro to CS – MWF 09:00-10:00 – Rm 201"
+        var pattern = new Regex(
+            @"(?<code>[A-Z]{2,5}\s?\d{2,4})\s*[-–]\s*(?<name>[^\n-]+?)\s*[-–]\s*(?<time>[^\n-]+?)\s*[-–]\s*(?<room>Rm\s?\w+)",
+            RegexOptions.IgnoreCase);
+
+        foreach (Match m in pattern.Matches(text))
+        {
+            list.Add(new Course
+            {
+                CourseCode = m.Groups["code"].Value.Trim(),
+                CourseName = m.Groups["name"].Value.Trim(),
+                Room = m.Groups["room"].Value.Trim(),
+                ScheduleJson = $"{{\"time\":\"{m.Groups["time"].Value.Trim()}\"}}"
+            });
+        }
+        return list;
+    }
+
+    private async Task SaveParsed()
+    {
+        Db.Courses.AddRange(parsed);
+        await Db.SaveChangesAsync();
+        parsed.Clear();
+    }
+}

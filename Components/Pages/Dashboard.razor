@@ -1,0 +1,97 @@
+@page "/"
+@rendermode InteractiveServer
+@using DeadlineRadar.Models
+@using DeadlineRadar.Models.Enums
+@using DeadlineRadar.Data
+@inject ApplicationDbContext Db
+
+<PageTitle>Dashboard — Deadline Radar</PageTitle>
+
+<div class="page">
+    <div class="page-header">
+        <div>
+            <h1>Dashboard</h1>
+            <span class="subtitle">Your workload at a glance</span>
+        </div>
+    </div>
+
+    <div class="grid grid-4" style="margin-bottom:1.5rem;">
+        <div class="card">
+            <div style="font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:var(--dr-text-muted);">Total</div>
+            <div style="font-size:2rem; font-weight:800;">@total</div>
+        </div>
+        <div class="card" style="border-left:4px solid var(--dr-primary);">
+            <div style="font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:var(--dr-text-muted);">Overdue</div>
+            <div style="font-size:2rem; font-weight:800; color:var(--dr-primary);">@overdueCount</div>
+        </div>
+        <div class="card" style="border-left:4px solid var(--dr-warning);">
+            <div style="font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:var(--dr-text-muted);">In Progress</div>
+            <div style="font-size:2rem; font-weight:800;">@inProgressCount</div>
+        </div>
+        <div class="card" style="border-left:4px solid var(--dr-success);">
+            <div style="font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:var(--dr-text-muted);">Completed</div>
+            <div style="font-size:2rem; font-weight:800; color:var(--dr-success);">@completedCount</div>
+        </div>
+    </div>
+
+    <div class="grid grid-2">
+        <div class="card">
+            <h3 class="card-title">Overall Progress</h3>
+            <div class="progress" style="margin-bottom:.5rem;">
+                <div class="progress-fill" style="width:@($"{ProgressPercent}%")"></div>
+            </div>
+            <div style="font-size:.85rem; color:var(--dr-text-muted);">@ProgressPercent% complete (@completedCount of @total)</div>
+
+            <h3 class="card-title" style="margin-top:1.5rem;">By Type</h3>
+            @foreach (var t in Enum.GetValues<ItemType>())
+            {
+                var count = byType.GetValueOrDefault(t);
+                <div style="display:flex; justify-content:space-between; padding:.4rem 0; border-bottom:1px dashed var(--dr-border);">
+                    <span class="badge badge-@t.ToString().ToLower()">@t</span>
+                    <strong>@count</strong>
+                </div>
+            }
+        </div>
+
+        <div class="card">
+            <h3 class="card-title">Next 7 Days</h3>
+            @if (!upcoming.Any())
+            {
+                <p style="color:var(--dr-text-muted); margin:0;">Nothing due this week.</p>
+            }
+            else
+            {
+                @foreach (var item in upcoming)
+                {
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:.55rem 0; border-bottom:1px solid var(--dr-border);">
+                        <div>
+                            <div style="font-weight:600;">@item.Title</div>
+                            <div style="font-size:.75rem; color:var(--dr-text-muted);">@item.DueDate.ToString("ddd, MMM d · HH:mm")</div>
+                        </div>
+                        <span class="badge badge-@item.Type.ToString().ToLower()">@item.Type</span>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private int total, overdueCount, inProgressCount, completedCount;
+    private int ProgressPercent => total == 0 ? 0 : (int)(completedCount * 100.0 / total);
+    private Dictionary<ItemType, int> byType = new();
+    private List<DeadlineItem> upcoming = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var all = await Db.DeadlineItems.ToListAsync();
+        total = all.Count;
+        completedCount = all.Count(d => d.Status == ItemStatus.Completed);
+        inProgressCount = all.Count(d => d.Status == ItemStatus.InProgress);
+        overdueCount = all.Count(d => d.IsOverdue);
+        byType = all.GroupBy(d => d.Type).ToDictionary(g => g.Key, g => g.Count());
+        upcoming = all
+            .Where(d => d.Status != ItemStatus.Completed && d.DueDate >= DateTime.Now && d.DueDate <= DateTime.Now.AddDays(7))
+            .OrderBy(d => d.DueDate).ToList();
+    }
+}

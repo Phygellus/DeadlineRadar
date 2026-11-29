@@ -1,0 +1,78 @@
+@page "/calendar"
+@rendermode InteractiveServer
+@using DeadlineRadar.Models
+@using DeadlineRadar.Models.Enums
+@using DeadlineRadar.Data
+@inject ApplicationDbContext Db
+
+<PageTitle>Calendar — Deadline Radar</PageTitle>
+
+<div class="page">
+    <div class="page-header">
+        <div>
+            <h1>Calendar</h1>
+            <span class="subtitle">Upcoming requirements at a glance</span>
+        </div>
+        <div style="display:flex; gap:.5rem; align-items:center;">
+            <button class="btn btn-outline" @onclick="PrevMonth">‹</button>
+            <strong style="min-width:160px; text-align:center;">@current.ToString("MMMM yyyy")</strong>
+            <button class="btn btn-outline" @onclick="NextMonth">›</button>
+        </div>
+    </div>
+
+    <div class="card" style="padding:0; overflow:hidden;">
+        <div style="display:grid; grid-template-columns:repeat(7,1fr); background:var(--dr-black); color:#fff;">
+            @foreach (var d in new[] { "Sun","Mon","Tue","Wed","Thu","Fri","Sat" })
+            {
+                <div style="padding:.6rem; text-align:center; font-weight:700; font-size:.8rem; letter-spacing:.05em;">@d</div>
+            }
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(7,1fr);">
+            @foreach (var day in GetDays())
+            {
+                var dayItems = items.Where(i => i.DueDate.Date == day.Date).ToList();
+                var isOtherMonth = day.Month != current.Month;
+                var isToday = day.Date == DateTime.Today;
+                <div style="min-height:110px; padding:.5rem; border-right:1px solid var(--dr-border); border-bottom:1px solid var(--dr-border); opacity:@(isOtherMonth ? "0.35" : "1"); @(isToday ? "background:#fff5f5;" : "")">
+                    <div style="font-weight:700; font-size:.85rem; color:@(isToday ? "var(--dr-primary)" : "var(--dr-black)"); margin-bottom:.25rem;">
+                        @day.Day
+                    </div>
+                    @foreach (var it in dayItems.Take(3))
+                    {
+                        <div class="badge badge-@it.Type.ToString().ToLower()"
+                             style="display:block; margin-bottom:2px; font-size:.62rem; text-transform:none; letter-spacing:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                            @it.Title
+                        </div>
+                    }
+                    @if (dayItems.Count > 3)
+                    {
+                        <div style="font-size:.65rem; color:var(--dr-text-muted);">+@(dayItems.Count - 3) more</div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private DateTime current = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private List<DeadlineItem> items = new();
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        items = await Db.DeadlineItems.OrderBy(d => d.DueDate).ToListAsync();
+    }
+
+    private IEnumerable<DateTime> GetDays()
+    {
+        var first = current;
+        var startOffset = (int)first.DayOfWeek;
+        var start = first.AddDays(-startOffset);
+        for (int i = 0; i < 42; i++) yield return start.AddDays(i);
+    }
+
+    private void PrevMonth() => current = current.AddMonths(-1);
+    private void NextMonth() => current = current.AddMonths(1);
+}

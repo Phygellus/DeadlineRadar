@@ -1,0 +1,222 @@
+@page "/deadlines"
+@rendermode InteractiveServer
+@using DeadlineRadar.Models
+@using DeadlineRadar.Models.Enums
+@using DeadlineRadar.Data
+@inject ApplicationDbContext Db
+@inject NavigationManager Nav
+
+<PageTitle>Deadlines — Deadline Radar</PageTitle>
+
+<div class="page">
+    <div class="page-header">
+        <div>
+            <h1>Deadlines</h1>
+            <span class="subtitle">Manage assignments, quizzes, exams & projects</span>
+        </div>
+        <button class="btn btn-primary" @onclick="CreateNew">+ New Deadline</button>
+    </div>
+
+    @if (showForm)
+    {
+        <div class="card" style="margin-bottom:1.5rem;">
+            <h3 class="card-title">@(editItem.Id == 0 ? "New Deadline" : "Edit Deadline")</h3>
+            <EditForm Model="editItem" OnValidSubmit="Save">
+                <DataAnnotationsValidator />
+                <div class="grid grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Title</label>
+                        <InputText class="form-control" @bind-Value="editItem.Title" />
+                        <ValidationMessage For="() => editItem.Title" class="validation-message" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Type</label>
+                        <InputSelect class="form-control" @bind-Value="editItem.Type">
+                            @foreach (var t in Enum.GetValues<ItemType>())
+                            {
+                                <option value="@t">@t</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Due Date</label>
+                        <InputDate class="form-control" @bind-Value="editItem.DueDate" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Priority (1 = Highest)</label>
+                        <InputNumber class="form-control" @bind-Value="editItem.Priority" min="1" max="5" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Status</label>
+                        <InputSelect class="form-control" @bind-Value="editItem.Status">
+                            @foreach (var s in Enum.GetValues<ItemStatus>())
+                            {
+                                <option value="@s">@s</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Description</label>
+                        <InputTextArea class="form-control" @bind-Value="editItem.Description" rows="2" />
+                    </div>
+                </div>
+                <div style="display:flex; gap:.5rem; margin-top:.5rem;">
+                    <button type="submit" class="btn btn-primary">Save</button>
+                    <button type="button" class="btn btn-outline" @onclick="Cancel">Cancel</button>
+                </div>
+            </EditForm>
+        </div>
+    }
+
+    @if (items is null)
+    {
+        <p>Loading…</p>
+    }
+    else if (!items.Any())
+    {
+        <div class="card" style="text-align:center; color:var(--dr-text-muted);">
+            No deadlines yet. Click <strong>+ New Deadline</strong> to start.
+        </div>
+    }
+    else
+    {
+        <div class="card" style="padding:0; overflow:hidden;">
+            <table style="width:100%; border-collapse:collapse;">
+                <thead style="background:var(--dr-surface-alt);">
+                    <tr>
+                        <th style="text-align:left; padding:.75rem 1rem;">Priority</th>
+                        <th style="text-align:left; padding:.75rem 1rem;">Title</th>
+                        <th style="text-align:left; padding:.75rem 1rem;">Type</th>
+                        <th style="text-align:left; padding:.75rem 1rem;">Due</th>
+                        <th style="text-align:left; padding:.75rem 1rem;">Status</th>
+                        <th style="text-align:right; padding:.75rem 1rem;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in items)
+                    {
+                        <tr style="border-top:1px solid var(--dr-border); @(item.IsOverdue ? "background:#fff5f5;" : "")">
+                            <td style="padding:.75rem 1rem;">
+                                <button class="btn btn-sm btn-outline" @onclick="() => BumpPriority(item)" title="Lower priority number = higher priority">
+                                    P@(item.Priority)
+                                </button>
+                            </td>
+                            <td style="padding:.75rem 1rem; font-weight:600;">
+                                @item.Title
+                                @if (item.IsOverdue)
+                                {
+                                    <span class="badge badge-overdue" style="margin-left:.5rem;">Overdue</span>
+                                }
+                            </td>
+                            <td style="padding:.75rem 1rem;">
+                                <span class="badge badge-@item.Type.ToString().ToLower()">@item.Type</span>
+                            </td>
+                            <td style="padding:.75rem 1rem;">@item.DueDate.ToString("MMM d, yyyy HH:mm")</td>
+                            <td style="padding:.75rem 1rem;">
+                                <span class="badge badge-@item.Status.ToString().ToLower()">@item.Status</span>
+                            </td>
+                            <td style="padding:.75rem 1rem; text-align:right; white-space:nowrap;">
+                                <button class="btn btn-sm btn-outline" @onclick="() => AdvanceStatus(item)">Next</button>
+                                <button class="btn btn-sm btn-outline" @onclick="() => Edit(item)">Edit</button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => Delete(item)">Delete</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<DeadlineItem>? items;
+    private DeadlineItem editItem = new();
+    private bool showForm;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        items = await Db.DeadlineItems
+            .OrderBy(d => d.Priority)
+            .ThenBy(d => d.DueDate)
+            .ToListAsync();
+    }
+
+    private void CreateNew()
+    {
+        editItem = new DeadlineItem { DueDate = DateTime.Now.AddDays(7) };
+        showForm = true;
+    }
+
+    private void Edit(DeadlineItem item)
+    {
+        editItem = new DeadlineItem
+        {
+            Id = item.Id,
+            Title = item.Title,
+            Description = item.Description,
+            Type = item.Type,
+            DueDate = item.DueDate,
+            Priority = item.Priority,
+            Status = item.Status,
+            CourseId = item.CourseId,
+            IsReminderEnabled = item.IsReminderEnabled
+        };
+        showForm = true;
+    }
+
+    private void Cancel() => showForm = false;
+
+    private async Task Save()
+    {
+        if (editItem.Id == 0)
+        {
+            Db.DeadlineItems.Add(editItem);
+        }
+        else
+        {
+            var existing = await Db.DeadlineItems.FindAsync(editItem.Id);
+            if (existing is not null)
+            {
+                existing.Title = editItem.Title;
+                existing.Description = editItem.Description;
+                existing.Type = editItem.Type;
+                existing.DueDate = editItem.DueDate;
+                existing.Priority = editItem.Priority;
+                existing.Status = editItem.Status;
+            }
+        }
+        await Db.SaveChangesAsync();
+        showForm = false;
+        await Load();
+    }
+
+    private async Task BumpPriority(DeadlineItem item)
+    {
+        item.Priority = item.Priority == 1 ? 5 : item.Priority - 1; // cycle 1..5
+        await Db.SaveChangesAsync();
+        await Load();
+    }
+
+    private async Task AdvanceStatus(DeadlineItem item)
+    {
+        item.Status = item.Status switch
+        {
+            ItemStatus.NotStarted => ItemStatus.InProgress,
+            ItemStatus.InProgress => ItemStatus.Completed,
+            ItemStatus.Completed => ItemStatus.NotStarted,
+            _ => ItemStatus.InProgress
+        };
+        item.UpdatedAt = DateTime.UtcNow;
+        await Db.SaveChangesAsync();
+        await Load();
+    }
+
+    private async Task Delete(DeadlineItem item)
+    {
+        Db.DeadlineItems.Remove(item);
+        await Db.SaveChangesAsync();
+        await Load();
+    }
+}

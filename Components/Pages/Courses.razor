@@ -1,0 +1,65 @@
+@page "/courses"
+@rendermode InteractiveServer
+@using DeadlineRadar.Models
+@using DeadlineRadar.Data
+@inject ApplicationDbContext Db
+
+<PageTitle>Courses — Deadline Radar</PageTitle>
+
+<div class="page">
+    <div class="page-header">
+        <div>
+            <h1>Courses</h1>
+            <span class="subtitle">Your enrolled subjects & schedule</span>
+        </div>
+    </div>
+
+    @if (!courses.Any())
+    {
+        <div class="card" style="text-align:center; color:var(--dr-text-muted);">
+            No courses yet. Use the <strong>OCR Schedule</strong> page to import your study load.
+        </div>
+    }
+    else
+    {
+        <div class="grid grid-3">
+            @foreach (var c in courses)
+            {
+                <div class="card">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                        <div>
+                            <div style="font-size:.75rem; text-transform:uppercase; color:var(--dr-primary); font-weight:700;">@c.CourseCode</div>
+                            <h3 style="margin:.25rem 0;">@c.CourseName</h3>
+                            <div style="font-size:.85rem; color:var(--dr-text-muted);">@c.Instructor</div>
+                        </div>
+                        <button class="btn btn-sm btn-danger" @onclick="() => Delete(c)">✕</button>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(c.Room))
+                    {
+                        <div style="margin-top:.75rem; font-size:.85rem;">📍 @c.Room</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(c.ScheduleJson))
+                    {
+                        <pre style="margin-top:.75rem; font-size:.75rem; background:var(--dr-surface-alt); padding:.5rem; border-radius:6px; overflow:auto;">@c.ScheduleJson</pre>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Course> courses = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        courses = await Db.Courses.OrderBy(c => c.CourseCode).ToListAsync();
+    }
+
+    private async Task Delete(Course c)
+    {
+        Db.Courses.Remove(c);
+        await Db.SaveChangesAsync();
+        courses = await Db.Courses.OrderBy(x => x.CourseCode).ToListAsync();
+    }
+}
