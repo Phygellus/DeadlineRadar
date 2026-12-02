@@ -1,26 +1,51 @@
 using DeadlineRadar.Components;
+using DeadlineRadar.Services;
+using Supabase.Extensions.DependencyInjection;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+// ─── Razor Components ──────────────────────────────────────
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
+// Register Supabase Client
+var supabaseUrl = builder.Configuration["Supabase:Url"]!;
+var supabaseKey = builder.Configuration["Supabase:Key"]!;
+
+builder.Services.AddSupabase(supabaseUrl, supabaseKey);
+
+// ─── App services ──────────────────────────────────────────
+builder.Services.AddScoped<ReminderService>();
+
+// ─── Background worker (Feature 3: reminders) ──────────────
+builder.Services.AddHostedService<ReminderWorker>();
+
+// ─── Blazor UI helpers ─────────────────────────────────────
+builder.Services.AddRazorPages(); // for error pages
+builder.Services.AddServerSideBlazor()
+    .AddCircuitOptions(o =>
+    {
+        if (builder.Environment.IsDevelopment())
+            o.DetailedErrors = true;
+    });
+
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// ─── Pipeline ──────────────────────────────────────────────
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
-app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
-app.UseHttpsRedirection();
+else
+{
+    app.UseDeveloperExceptionPage();
+}
 
+app.UseHttpsRedirection();
+app.UseStaticFiles();
 app.UseAntiforgery();
 
-app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
