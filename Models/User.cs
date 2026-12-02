@@ -1,29 +1,29 @@
-using System.ComponentModel.DataAnnotations;
+using Supabase.Postgrest.Attributes;
+using Supabase.Postgrest.Models;
 
 namespace DeadlineRadar.Models;
 
-public class User
+[Table("users")]
+public class User : BaseModel
 {
+    [PrimaryKey("id")]
     public int Id { get; set; }
 
-    [Required, MaxLength(100)]
+    [Column("full_name")]
     public string FullName { get; set; } = string.Empty;
 
-    [Required, MaxLength(200), EmailAddress]
+    [Column("email")]
     public string Email { get; set; } = string.Empty;
 
-    [MaxLength(300)]
-    public string? PasswordHash { get; set; } // store BCrypt hash
+    [Column("password_hash")]
+    public string? PasswordHash { get; set; }
 
-    [MaxLength(200)]
+    [Column("school")]
     public string? School { get; set; }
 
-    [MaxLength(100)]
+    [Column("program")]
     public string? Program { get; set; }
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-
-    // Navigation
-    public ICollection<Course> Courses { get; set; } = new List<Course>();
-    public ICollection<DeadlineItem> Deadlines { get; set; } = new List<DeadlineItem>();
+    [Column("created_at")]
+    public DateTime CreatedAt { get; set; }
 }

@@ -1,30 +1,32 @@
-using System.ComponentModel.DataAnnotations;
+using Supabase.Postgrest.Attributes;
+using Supabase.Postgrest.Models;
 
 namespace DeadlineRadar.Models;
 
-public class Course
+[Table("courses")]
+public class Course : BaseModel
 {
+    [PrimaryKey("id")]
     public int Id { get; set; }
 
-    [Required, MaxLength(100)]
+    [Column("course_code")]
     public string CourseCode { get; set; } = string.Empty;
 
-    [MaxLength(200)]
+    [Column("course_name")]
     public string CourseName { get; set; } = string.Empty;
 
-    [MaxLength(200)]
+    [Column("instructor")]
     public string? Instructor { get; set; }
 
-    [MaxLength(50)]
+    [Column("room")]
     public string? Room { get; set; }
 
-    // JSONB: [{"Day":"Monday","Start":"09:00","End":"10:30"}]
+    [Column("schedule_json")]
     public string? ScheduleJson { get; set; }
 
+    [Column("user_id")]
     public int? UserId { get; set; }
-    public User? User { get; set; }
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-
-    public ICollection<DeadlineItem> Deadlines { get; set; } = new List<DeadlineItem>();
+    [Column("created_at")]
+    public DateTime CreatedAt { get; set; }
 }

@@ -1,40 +1,48 @@
-using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema;
+using Supabase.Postgrest.Attributes;
+using Supabase.Postgrest.Models;
 using DeadlineRadar.Models.Enums;
 
 namespace DeadlineRadar.Models;
 
-public class DeadlineItem
+[Table("deadline_items")]
+public class DeadlineItem : BaseModel
 {
+    [PrimaryKey("id")]
     public int Id { get; set; }
 
-    [Required, MaxLength(200)]
+    [Column("title")]
     public string Title { get; set; } = string.Empty;
 
+    [Column("description")]
     public string? Description { get; set; }
 
-    public ItemType Type { get; set; }
+    [Column("type")]
+    public int Type { get; set; } // 0 Assign, 1 Quiz, 2 Exam, 3 Project
 
-    public DateTime DueDate { get; set; } = DateTime.Now.AddDays(7);
+    [Column("due_date")]
+    public DateTime DueDate { get; set; }
 
-    [Range(1, 5)]
-    public int Priority { get; set; } = 3; // 1 = highest
+    [Column("priority")]
+    public int Priority { get; set; } = 3;
 
-    public ItemStatus Status { get; set; } = ItemStatus.NotStarted;
+    [Column("status")]
+    public int Status { get; set; } // 0 NotStarted, 1 InProgress, 2 Completed, 3 Overdue
 
+    [Column("course_id")]
     public int? CourseId { get; set; }
-    public Course? Course { get; set; }
 
+    [Column("user_id")]
     public int? UserId { get; set; }
-    public User? User { get; set; }
 
+    [Column("is_reminder_enabled")]
     public bool IsReminderEnabled { get; set; } = true;
-    public DateTime? LastReminderSent { get; set; }
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    [Column("created_at")]
+    public DateTime CreatedAt { get; set; }
 
-    // Computed (not mapped) — used for red highlighting
-    [NotMapped]
-    public bool IsOverdue => Status != ItemStatus.Completed && DueDate < DateTime.Now;
+    [Column("updated_at")]
+    public DateTime UpdatedAt { get; set; }
+
+    // Not mapped to DB, just a helper property
+    public bool IsOverdue => Status != (int)ItemStatus.Completed && DueDate < DateTime.Now;
 }
