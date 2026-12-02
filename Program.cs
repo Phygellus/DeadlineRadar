@@ -14,10 +14,10 @@ var supabaseKey = builder.Configuration["Supabase:Key"]!;
 
 builder.Services.AddSupabase(supabaseUrl, supabaseKey);
 
-// ─── App services ──────────────────────────────────────────
+builder.Services.AddScoped<UserSession>();
+builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ReminderService>();
 
-// ─── Background worker (Feature 3: reminders) ──────────────
 builder.Services.AddHostedService<ReminderWorker>();
 
 // ─── Blazor UI helpers ─────────────────────────────────────
