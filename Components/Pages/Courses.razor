@@ -1,8 +1,8 @@
 @page "/courses"
 @rendermode InteractiveServer
 @using DeadlineRadar.Models
-@using DeadlineRadar.Data
-@inject ApplicationDbContext Db
+@using Supabase.Postgrest
+@inject Supabase.Client Supabase
 
 <PageTitle>Courses — Deadline Radar</PageTitle>
 
@@ -51,15 +51,21 @@
 @code {
     private List<Course> courses = new();
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
     {
-        courses = await Db.Courses.OrderBy(c => c.CourseCode).ToListAsync();
+        var response = await Supabase.From<Course>()
+            .Order(x => x.CourseCode, Constants.Ordering.Ascending)
+            .Get();
+        courses = response.Models;
     }
 
     private async Task Delete(Course c)
     {
-        Db.Courses.Remove(c);
-        await Db.SaveChangesAsync();
-        courses = await Db.Courses.OrderBy(x => x.CourseCode).ToListAsync();
+        await Supabase.From<Course>()
+            .Where(x => x.Id == c.Id)
+            .Delete();
+        await Load();
     }
 }

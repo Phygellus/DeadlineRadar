@@ -1,10 +1,9 @@
 @page "/ocr"
 @rendermode InteractiveServer
 @using DeadlineRadar.Models
-@using DeadlineRadar.Data
 @using System.Text.RegularExpressions
 @using Microsoft.AspNetCore.Components.Forms
-@inject ApplicationDbContext Db
+@inject Supabase.Client Supabase
 
 <PageTitle>OCR Schedule — Deadline Radar</PageTitle>
 
@@ -31,8 +30,7 @@
                 </button>
             </div>
             <p style="font-size:.8rem; color:var(--dr-text-muted); margin-top:1rem;">
-                <strong>Note:</strong> Plug in Tesseract / IronOcr / Azure Computer Vision inside <code>RunOcr</code>.
-                For now, this demo uses a simple regex-based text pass.
+                <strong>Note:</strong> Plug in Tesseract / IronOcr inside <code>RunOcr</code>.
             </p>
         </div>
 
@@ -80,15 +78,12 @@
         if (imageBytes is null) return;
         isProcessing = true;
 
-        // ── TODO: Replace with real OCR call. Example with Tesseract:
-        // using var engine = new TesseractEngine(@"./tessdata", "eng", EngineMode.Default);
-        // using var pix = Pix.LoadFromMemory(imageBytes);
-        // using var page = engine.Process(pix);
-        // string rawText = page.GetText();
+        // TODO: plug real OCR here (Tesseract / IronOcr)
+        string rawText = string.Empty;
 
-        string rawText = string.Empty; // stub
         parsed = ParseSchedule(rawText);
         isProcessing = false;
+        await Task.CompletedTask;
     }
 
     private static List<Course> ParseSchedule(string text)
@@ -96,7 +91,6 @@
         var list = new List<Course>();
         if (string.IsNullOrWhiteSpace(text)) return list;
 
-        // Example regex: "CS101 – Intro to CS – MWF 09:00-10:00 – Rm 201"
         var pattern = new Regex(
             @"(?<code>[A-Z]{2,5}\s?\d{2,4})\s*[-–]\s*(?<name>[^\n-]+?)\s*[-–]\s*(?<time>[^\n-]+?)\s*[-–]\s*(?<room>Rm\s?\w+)",
             RegexOptions.IgnoreCase);
@@ -105,10 +99,11 @@
         {
             list.Add(new Course
             {
-                CourseCode = m.Groups["code"].Value.Trim(),
-                CourseName = m.Groups["name"].Value.Trim(),
-                Room = m.Groups["room"].Value.Trim(),
-                ScheduleJson = $"{{\"time\":\"{m.Groups["time"].Value.Trim()}\"}}"
+                CourseCode   = m.Groups["code"].Value.Trim(),
+                CourseName   = m.Groups["name"].Value.Trim(),
+                Room         = m.Groups["room"].Value.Trim(),
+                ScheduleJson = $"{{\"time\":\"{m.Groups["time"].Value.Trim()}\"}}",
+                CreatedAt    = DateTime.UtcNow
             });
         }
         return list;
@@ -116,8 +111,8 @@
 
     private async Task SaveParsed()
     {
-        Db.Courses.AddRange(parsed);
-        await Db.SaveChangesAsync();
+        if (parsed.Count > 0)
+            await Supabase.From<Course>().Insert(parsed);
         parsed.Clear();
     }
 }

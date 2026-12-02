@@ -2,8 +2,7 @@
 @rendermode InteractiveServer
 @using DeadlineRadar.Models
 @using DeadlineRadar.Models.Enums
-@using DeadlineRadar.Data
-@inject ApplicationDbContext Db
+@inject Supabase.Client Supabase
 
 <PageTitle>Dashboard — Deadline Radar</PageTitle>
 
@@ -63,12 +62,13 @@
             {
                 @foreach (var item in upcoming)
                 {
+                    var t = (ItemType)item.Type;
                     <div style="display:flex; justify-content:space-between; align-items:center; padding:.55rem 0; border-bottom:1px solid var(--dr-border);">
                         <div>
                             <div style="font-weight:600;">@item.Title</div>
                             <div style="font-size:.75rem; color:var(--dr-text-muted);">@item.DueDate.ToString("ddd, MMM d · HH:mm")</div>
                         </div>
-                        <span class="badge badge-@item.Type.ToString().ToLower()">@item.Type</span>
+                        <span class="badge badge-@t.ToString().ToLower()">@t</span>
                     </div>
                 }
             }
@@ -84,14 +84,22 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var all = await Db.DeadlineItems.ToListAsync();
-        total = all.Count;
-        completedCount = all.Count(d => d.Status == ItemStatus.Completed);
-        inProgressCount = all.Count(d => d.Status == ItemStatus.InProgress);
-        overdueCount = all.Count(d => d.IsOverdue);
-        byType = all.GroupBy(d => d.Type).ToDictionary(g => g.Key, g => g.Count());
+        var all = (await Supabase.From<DeadlineItem>().Get()).Models;
+
+        total           = all.Count;
+        completedCount  = all.Count(d => d.Status == (int)ItemStatus.Completed);
+        inProgressCount = all.Count(d => d.Status == (int)ItemStatus.InProgress);
+        overdueCount    = all.Count(d => d.IsOverdue);
+
+        byType = all.GroupBy(d => (ItemType)d.Type)
+                    .ToDictionary(g => g.Key, g => g.Count());
+
+        var now = DateTime.Now;
         upcoming = all
-            .Where(d => d.Status != ItemStatus.Completed && d.DueDate >= DateTime.Now && d.DueDate <= DateTime.Now.AddDays(7))
-            .OrderBy(d => d.DueDate).ToList();
+            .Where(d => d.Status != (int)ItemStatus.Completed
+                     && d.DueDate >= now
+                     && d.DueDate <= now.AddDays(7))
+            .OrderBy(d => d.DueDate)
+            .ToList();
     }
 }

@@ -2,9 +2,8 @@
 @rendermode InteractiveServer
 @using DeadlineRadar.Models
 @using DeadlineRadar.Models.Enums
-@using DeadlineRadar.Data
-@inject ApplicationDbContext Db
-@inject NavigationManager Nav
+@using Supabase.Postgrest
+@inject Supabase.Client Supabase
 
 <PageTitle>Deadlines — Deadline Radar</PageTitle>
 
@@ -31,7 +30,7 @@
                     </div>
                     <div class="form-group">
                         <label class="form-label">Type</label>
-                        <InputSelect class="form-control" @bind-Value="editItem.Type">
+                        <InputSelect class="form-control" @bind-Value="editType">
                             @foreach (var t in Enum.GetValues<ItemType>())
                             {
                                 <option value="@t">@t</option>
@@ -48,7 +47,7 @@
                     </div>
                     <div class="form-group">
                         <label class="form-label">Status</label>
-                        <InputSelect class="form-control" @bind-Value="editItem.Status">
+                        <InputSelect class="form-control" @bind-Value="editStatus">
                             @foreach (var s in Enum.GetValues<ItemStatus>())
                             {
                                 <option value="@s">@s</option>
@@ -95,9 +94,11 @@
                 <tbody>
                     @foreach (var item in items)
                     {
+                        var typeEnum = (ItemType)item.Type;
+                        var statusEnum = (ItemStatus)item.Status;
                         <tr style="border-top:1px solid var(--dr-border); @(item.IsOverdue ? "background:#fff5f5;" : "")">
                             <td style="padding:.75rem 1rem;">
-                                <button class="btn btn-sm btn-outline" @onclick="() => BumpPriority(item)" title="Lower priority number = higher priority">
+                                <button class="btn btn-sm btn-outline" @onclick="() => BumpPriority(item)">
                                     P@(item.Priority)
                                 </button>
                             </td>
@@ -109,11 +110,11 @@
                                 }
                             </td>
                             <td style="padding:.75rem 1rem;">
-                                <span class="badge badge-@item.Type.ToString().ToLower()">@item.Type</span>
+                                <span class="badge badge-@typeEnum.ToString().ToLower()">@typeEnum</span>
                             </td>
                             <td style="padding:.75rem 1rem;">@item.DueDate.ToString("MMM d, yyyy HH:mm")</td>
                             <td style="padding:.75rem 1rem;">
-                                <span class="badge badge-@item.Status.ToString().ToLower()">@item.Status</span>
+                                <span class="badge badge-@statusEnum.ToString().ToLower()">@statusEnum</span>
                             </td>
                             <td style="padding:.75rem 1rem; text-align:right; white-space:nowrap;">
                                 <button class="btn btn-sm btn-outline" @onclick="() => AdvanceStatus(item)">Next</button>
@@ -131,21 +132,33 @@
 @code {
     private List<DeadlineItem>? items;
     private DeadlineItem editItem = new();
+    private ItemType editType = ItemType.Assignment;
+    private ItemStatus editStatus = ItemStatus.NotStarted;
     private bool showForm;
 
     protected override async Task OnInitializedAsync() => await Load();
 
     private async Task Load()
     {
-        items = await Db.DeadlineItems
-            .OrderBy(d => d.Priority)
-            .ThenBy(d => d.DueDate)
-            .ToListAsync();
+        var response = await Supabase.From<DeadlineItem>()
+            .Order(x => x.Priority, Constants.Ordering.Ascending)
+            .Order(x => x.DueDate, Constants.Ordering.Ascending)
+            .Get();
+        items = response.Models;
     }
 
     private void CreateNew()
     {
-        editItem = new DeadlineItem { DueDate = DateTime.Now.AddDays(7) };
+        editItem = new DeadlineItem
+        {
+            DueDate = DateTime.Now.AddDays(7),
+            Type = (int)ItemType.Assignment,
+            Status = (int)ItemStatus.NotStarted,
+            Priority = 3,
+            IsReminderEnabled = true
+        };
+        editType = ItemType.Assignment;
+        editStatus = ItemStatus.NotStarted;
         showForm = true;
     }
 
@@ -161,8 +174,11 @@
             Priority = item.Priority,
             Status = item.Status,
             CourseId = item.CourseId,
+            UserId = item.UserId,
             IsReminderEnabled = item.IsReminderEnabled
         };
+        editType = (ItemType)item.Type;
+        editStatus = (ItemStatus)item.Status;
         showForm = true;
     }
 
@@ -170,53 +186,52 @@
 
     private async Task Save()
     {
+        editItem.Type = (int)editType;
+        editItem.Status = (int)editStatus;
+        editItem.UpdatedAt = DateTime.UtcNow;
+
         if (editItem.Id == 0)
         {
-            Db.DeadlineItems.Add(editItem);
+            editItem.CreatedAt = DateTime.UtcNow;
+            await Supabase.From<DeadlineItem>().Insert(editItem);
         }
         else
         {
-            var existing = await Db.DeadlineItems.FindAsync(editItem.Id);
-            if (existing is not null)
-            {
-                existing.Title = editItem.Title;
-                existing.Description = editItem.Description;
-                existing.Type = editItem.Type;
-                existing.DueDate = editItem.DueDate;
-                existing.Priority = editItem.Priority;
-                existing.Status = editItem.Status;
-            }
+            await Supabase.From<DeadlineItem>().Update(editItem);
         }
-        await Db.SaveChangesAsync();
+
         showForm = false;
         await Load();
     }
 
     private async Task BumpPriority(DeadlineItem item)
     {
-        item.Priority = item.Priority == 1 ? 5 : item.Priority - 1; // cycle 1..5
-        await Db.SaveChangesAsync();
+        item.Priority = item.Priority == 1 ? 5 : item.Priority - 1;
+        item.UpdatedAt = DateTime.UtcNow;
+        await Supabase.From<DeadlineItem>().Update(item);
         await Load();
     }
 
     private async Task AdvanceStatus(DeadlineItem item)
     {
-        item.Status = item.Status switch
+        var s = (ItemStatus)item.Status;
+        item.Status = (int)(s switch
         {
             ItemStatus.NotStarted => ItemStatus.InProgress,
             ItemStatus.InProgress => ItemStatus.Completed,
-            ItemStatus.Completed => ItemStatus.NotStarted,
-            _ => ItemStatus.InProgress
-        };
+            ItemStatus.Completed  => ItemStatus.NotStarted,
+            _                     => ItemStatus.InProgress
+        });
         item.UpdatedAt = DateTime.UtcNow;
-        await Db.SaveChangesAsync();
+        await Supabase.From<DeadlineItem>().Update(item);
         await Load();
     }
 
     private async Task Delete(DeadlineItem item)
     {
-        Db.DeadlineItems.Remove(item);
-        await Db.SaveChangesAsync();
+        await Supabase.From<DeadlineItem>()
+            .Where(d => d.Id == item.Id)
+            .Delete();
         await Load();
     }
 }

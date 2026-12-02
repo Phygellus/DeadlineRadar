@@ -2,8 +2,8 @@
 @rendermode InteractiveServer
 @using DeadlineRadar.Models
 @using DeadlineRadar.Models.Enums
-@using DeadlineRadar.Data
-@inject ApplicationDbContext Db
+@using Supabase.Postgrest
+@inject Supabase.Client Supabase
 
 <PageTitle>Reminders — Deadline Radar</PageTitle>
 
@@ -27,10 +27,11 @@
             {
                 @foreach (var item in overdue)
                 {
+                    var t = (ItemType)item.Type;
                     <div style="display:flex; justify-content:space-between; align-items:center; padding:.65rem 0; border-bottom:1px solid var(--dr-border);">
                         <div>
                             <div style="font-weight:600;">@item.Title</div>
-                            <div style="font-size:.75rem; color:var(--dr-text-muted);">Was due @item.DueDate.ToString("MMM d, HH:mm") · @item.Type</div>
+                            <div style="font-size:.75rem; color:var(--dr-text-muted);">Was due @item.DueDate.ToString("MMM d, HH:mm") · @t</div>
                         </div>
                         <button class="btn btn-sm btn-primary" @onclick="() => MarkDone(item)">Mark Done</button>
                     </div>
@@ -59,31 +60,73 @@
             }
         </div>
     </div>
+
+    <div class="card" style="margin-top:1.5rem;">
+        <h3 class="card-title">Reminder History</h3>
+        @if (!history.Any())
+        {
+            <p style="color:var(--dr-text-muted); margin:0;">No reminders sent yet.</p>
+        }
+        else
+        {
+            <table style="width:100%; border-collapse:collapse; font-size:.85rem;">
+                <thead style="background:var(--dr-surface-alt);">
+                    <tr>
+                        <th style="text-align:left; padding:.5rem;">Offset</th>
+                        <th style="text-align:left; padding:.5rem;">Scheduled</th>
+                        <th style="text-align:left; padding:.5rem;">Sent</th>
+                        <th style="text-align:left; padding:.5rem;">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in history)
+                    {
+                        <tr style="border-top:1px solid var(--dr-border);">
+                            <td style="padding:.5rem;">@r.OffsetHours h before</td>
+                            <td style="padding:.5rem;">@r.ScheduledFor.ToString("MMM d, HH:mm")</td>
+                            <td style="padding:.5rem;">@(r.SentAt?.ToString("MMM d, HH:mm") ?? "—")</td>
+                            <td style="padding:.5rem;">
+                                <span class="badge badge-@(r.Status == 1 ? "completed" : r.Status == 2 ? "overdue" : "notstarted")">
+                                    @((ReminderStatus)r.Status)
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
 </div>
 
 @code {
     private List<DeadlineItem> overdue = new();
     private List<DeadlineItem> incoming = new();
+    private List<ReminderLog> history = new();
 
     protected override async Task OnInitializedAsync() => await Refresh();
 
     private async Task Refresh()
     {
-        var now = DateTime.Now;
-        var all = await Db.DeadlineItems
-            .Where(d => d.Status != ItemStatus.Completed)
-            .OrderBy(d => d.DueDate)
-            .ToListAsync();
+        var all = (await Supabase.From<DeadlineItem>()
+            .Where(d => d.Status != (int)ItemStatus.Completed)
+            .Order(x => x.DueDate, Constants.Ordering.Ascending)
+            .Get()).Models;
 
-        overdue = all.Where(d => d.DueDate < now).ToList();
+        var now = DateTime.Now;
+        overdue  = all.Where(d => d.DueDate < now).ToList();
         incoming = all.Where(d => d.DueDate >= now && d.DueDate <= now.AddHours(72)).ToList();
+
+        history = (await Supabase.From<ReminderLog>()
+            .Order(x => x.CreatedAt, Constants.Ordering.Descending)
+            .Limit(20)
+            .Get()).Models;
     }
 
     private async Task MarkDone(DeadlineItem item)
     {
-        item.Status = ItemStatus.Completed;
+        item.Status = (int)ItemStatus.Completed;
         item.UpdatedAt = DateTime.UtcNow;
-        await Db.SaveChangesAsync();
+        await Supabase.From<DeadlineItem>().Update(item);
         await Refresh();
     }
 }
