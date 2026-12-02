@@ -1,0 +1,102 @@
+@page "/register"
+@rendermode InteractiveServer
+@using DeadlineRadar.Services
+@inject AuthService Auth
+@inject UserSession UserSession
+@inject NavigationManager Nav
+
+<PageTitle>Register — Deadline Radar</PageTitle>
+
+<div style="min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--dr-surface-alt);">
+    <div class="card" style="width:100%; max-width:440px;">
+        <div style="text-align:center; margin-bottom:1.5rem;">
+            <div style="font-size:1.8rem; font-weight:800; color:var(--dr-black);">
+                <span style="color:var(--dr-primary);">●</span> Deadline Radar
+            </div>
+            <p style="color:var(--dr-text-muted); font-size:.85rem; margin-top:.25rem;">
+                Create your account
+            </p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div style="background:#fff1f1; color:var(--dr-primary); padding:.65rem .75rem; border-radius:8px; font-size:.85rem; margin-bottom:1rem;">
+                @error
+            </div>
+        }
+
+        <EditForm Model="model" OnValidSubmit="HandleRegister">
+            <div class="form-group">
+                <label class="form-label">Full Name</label>
+                <InputText class="form-control" @bind-Value="model.FullName" />
+                <ValidationMessage For="() => model.FullName" class="validation-message" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Email</label>
+                <InputText class="form-control" @bind-Value="model.Email" type="email" />
+                <ValidationMessage For="() => model.Email" class="validation-message" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <InputText class="form-control" @bind-Value="model.Password" type="password" />
+                <ValidationMessage For="() => model.Password" class="validation-message" />
+            </div>
+            <div class="grid grid-2">
+                <div class="form-group">
+                    <label class="form-label">School (optional)</label>
+                    <InputText class="form-control" @bind-Value="model.School" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Program (optional)</label>
+                    <InputText class="form-control" @bind-Value="model.Program" />
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;" disabled="@isProcessing">
+                @(isProcessing ? "Creating account…" : "Create Account")
+            </button>
+        </EditForm>
+
+        <p style="text-align:center; margin-top:1.25rem; font-size:.85rem; color:var(--dr-text-muted);">
+            Already have an account? <a href="/login" style="font-weight:600;">Sign in</a>
+        </p>
+    </div>
+</div>
+
+@code {
+    private RegisterModel model = new();
+    private string? error;
+    private bool isProcessing;
+
+    private async Task HandleRegister()
+    {
+        isProcessing = true;
+        error = null;
+
+        var (success, err) = await Auth.RegisterAsync(
+            model.FullName, model.Email, model.Password, model.School, model.Program);
+
+        if (success)
+            Nav.NavigateTo("/dashboard", forceLoad: false);
+        else
+            error = err;
+
+        isProcessing = false;
+    }
+
+    public class RegisterModel
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        public string FullName { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.EmailAddress]
+        public string Email { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.MinLength(6)]
+        public string Password { get; set; } = string.Empty;
+
+        public string? School { get; set; }
+        public string? Program { get; set; }
+    }
+}

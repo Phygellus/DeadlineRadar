@@ -1,8 +1,11 @@
 @page "/courses"
 @rendermode InteractiveServer
 @using DeadlineRadar.Models
+@using DeadlineRadar.Services
 @using Supabase.Postgrest
 @inject Supabase.Client Supabase
+@inject UserSession UserSession
+@inject NavigationManager Nav
 
 <PageTitle>Courses — Deadline Radar</PageTitle>
 
@@ -11,6 +14,9 @@
         <div>
             <h1>Courses</h1>
             <span class="subtitle">Your enrolled subjects & schedule</span>
+            <button class="btn btn-primary" @onclick="addCourse">
+                + Add Course
+            </button>
         </div>
     </div>
 
@@ -34,16 +40,27 @@
                         </div>
                         <button class="btn btn-sm btn-danger" @onclick="() => Delete(c)">✕</button>
                     </div>
+                    
                     @if (!string.IsNullOrWhiteSpace(c.Room))
                     {
                         <div style="margin-top:.75rem; font-size:.85rem;">📍 @c.Room</div>
                     }
+                    
                     @if (!string.IsNullOrWhiteSpace(c.ScheduleJson))
                     {
-                        <pre style="margin-top:.75rem; font-size:.75rem; background:var(--dr-surface-alt); padding:.5rem; border-radius:6px; overflow:auto;">@c.ScheduleJson</pre>
+                        // Parse the JSON to display it nicely
+                        var schedule = System.Text.Json.JsonSerializer.Deserialize<List<Dictionary<string, string>>>(c.ScheduleJson);
+                        if (schedule != null && schedule.Count > 0)
+                        {
+                            var s = schedule[0];
+                            <div style="margin-top:.5rem; font-size:.85rem; display:flex; gap:1rem; color:var(--dr-text-muted);">
+                                <span>📅 @s["Day"]</span>
+                                <span>⏰ @s["Start"] - @s["End"]</span>
+                            </div>
+                        }
                     }
                 </div>
-            }
+            }        
         </div>
     }
 </div>
@@ -51,11 +68,22 @@
 @code {
     private List<Course> courses = new();
 
-    protected override async Task OnInitializedAsync() => await Load();
+    protected override async Task OnInitializedAsync()
+    {
+        if (!UserSession.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+        await Load();
+    }
 
     private async Task Load()
     {
+        if (!UserSession.UserId.HasValue) return;
+
         var response = await Supabase.From<Course>()
+            .Where(x => x.UserId == UserSession.UserId.Value) // Filter
             .Order(x => x.CourseCode, Constants.Ordering.Ascending)
             .Get();
         courses = response.Models;
@@ -67,5 +95,9 @@
             .Where(x => x.Id == c.Id)
             .Delete();
         await Load();
+    }
+    private void addCourse()
+    {
+        Nav.NavigateTo("/courses/add");
     }
 }

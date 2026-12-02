@@ -1,0 +1,20 @@
+@page "/"
+@using DeadlineRadar.Services
+@inject UserSession UserSession
+@inject NavigationManager Nav
+
+<PageTitle>Deadline Radar</PageTitle>
+
+<div style="display:flex; justify-content:center; align-items:center; height:100vh;">
+    <p>Loading...</p>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        if (UserSession.IsAuthenticated)
+            Nav.NavigateTo("/dashboard", forceLoad: false);
+        else
+            Nav.NavigateTo("/login", forceLoad: false);
+    }
+}

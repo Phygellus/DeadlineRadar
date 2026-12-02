@@ -1,4 +1,7 @@
 ﻿@rendermode InteractiveServer
+@using DeadlineRadar.Services
+@inject AuthService Auth
+@inject NavigationManager Nav
 
 <nav class="sidebar">
     <div class="brand">
@@ -6,7 +9,7 @@
         <span class="label">Deadline Radar</span>
     </div>
 
-    <NavLink class="nav-item" href="" Match="NavLinkMatch.All">
+    <NavLink class="nav-item" href="dashboard" Match="NavLinkMatch.All">
         <span class="icon">◉</span><span class="label">Dashboard</span>
     </NavLink>
     <NavLink class="nav-item" href="deadlines">
@@ -25,3 +28,18 @@
         <span class="icon">⬒</span><span class="label">OCR Schedule</span>
     </NavLink>
 </nav>
+
+<div style="margin-top:auto; padding-top:2rem;">
+    <button class="nav-item" style="width:100%; background:none; border:none; cursor:pointer; text-align:left;" 
+            @onclick="HandleLogout">
+        <span class="icon">⏻</span><span class="label">Sign Out</span>
+    </button>
+</div>
+
+@code {
+    private async Task HandleLogout()
+    {
+        await Auth.LogoutAsync();
+        Nav.NavigateTo("/login", forceLoad: true);
+    }
+}

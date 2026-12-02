@@ -1,0 +1,131 @@
+@page "/courses/add"
+@rendermode InteractiveServer
+@using DeadlineRadar.Models
+@using DeadlineRadar.Services
+@inject Supabase.Client Supabase
+@inject UserSession UserSession
+@inject NavigationManager Nav
+
+<PageTitle>Add Course — Deadline Radar</PageTitle>
+
+<div class="page">
+    <div class="page-header">
+        <div>
+            <h1>Add Course</h1>
+            <span class="subtitle">Manually enter your class schedule</span>
+        </div>
+        <button class="btn btn-outline" @onclick="backToCourses">
+            ← Back to Courses
+        </button>
+    </div>
+
+    <div class="card" style="max-width: 600px; margin: 0 auto;">
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div style="background:#fff1f1; color:var(--dr-primary); padding:.65rem .75rem; border-radius:8px; font-size:.85rem; margin-bottom:1rem;">
+                @error
+            </div>
+        }
+
+        <EditForm Model="courseModel" OnValidSubmit="SaveCourse">
+            <DataAnnotationsValidator />
+            
+            <div class="form-group">
+                <label class="form-label">Course Code (e.g., CS101)</label>
+                <InputText class="form-control" @bind-Value="courseModel.CourseCode" />
+                <ValidationMessage For="() => courseModel.CourseCode" class="validation-message" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Course Name / Descriptive Title</label>
+                <InputText class="form-control" @bind-Value="courseModel.CourseName" />
+                <ValidationMessage For="() => courseModel.CourseName" class="validation-message" />
+            </div>
+
+            <div class="grid grid-2">
+                <div class="form-group">
+                    <label class="form-label">Instructor (Optional)</label>
+                    <InputText class="form-control" @bind-Value="courseModel.Instructor" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Room (Optional)</label>
+                    <InputText class="form-control" @bind-Value="courseModel.Room" />
+                </div>
+            </div>
+
+            <h3 class="card-title" style="margin-top: 1.5rem;">Schedule</h3>
+            <div class="grid grid-3">
+                <div class="form-group">
+                    <label class="form-label">Day</label>
+                    <InputSelect class="form-control" @bind-Value="selectedDay">
+                        @foreach (var day in new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" })
+                        {
+                            <option value="@day">@day</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Start Time</label>
+                    <InputText type="time" class="form-control" @bind-Value="startTime" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">End Time</label>
+                    <InputText type="time" class="form-control" @bind-Value="endTime" />
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;" disabled="@isSaving">
+                @(isSaving ? "Saving..." : "Save Course")
+            </button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private Course courseModel = new();
+    private string selectedDay = "Monday";
+    private string startTime = "09:00";
+    private string endTime = "10:30";
+    private bool isSaving;
+    private string? error;
+
+    protected override void OnInitialized()
+    {
+        if (!UserSession.IsAuthenticated)
+            Nav.NavigateTo("/login");
+    }
+
+    private async Task SaveCourse()
+    {
+        if (!UserSession.UserId.HasValue) return;
+
+        isSaving = true;
+        error = null;
+
+        try
+        {
+            // Format the schedule as JSON to match the existing Course model
+            courseModel.ScheduleJson = $"[{{\"Day\":\"{selectedDay}\",\"Start\":\"{startTime}\",\"End\":\"{endTime}\"}}]";
+            courseModel.UserId = UserSession.UserId.Value;
+            courseModel.CreatedAt = DateTime.UtcNow;
+
+            // Insert into Supabase
+            await Supabase.From<Course>().Insert(courseModel);
+            
+            // Navigate back to the list
+            Nav.NavigateTo("/courses");
+        }
+        catch (Exception ex)
+        {
+            error = $"Failed to save course: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+    private void backToCourses()
+    {
+        Nav.NavigateTo("/courses");
+    }
+}

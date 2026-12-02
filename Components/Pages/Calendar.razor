@@ -2,8 +2,11 @@
 @rendermode InteractiveServer
 @using DeadlineRadar.Models
 @using DeadlineRadar.Models.Enums
+@using DeadlineRadar.Services
 @using Supabase.Postgrest
 @inject Supabase.Client Supabase
+@inject UserSession UserSession
+@inject NavigationManager Nav
 
 <PageTitle>Calendar — Deadline Radar</PageTitle>
 
@@ -59,11 +62,22 @@
     private DateTime current = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private List<DeadlineItem> items = new();
 
-    protected override async Task OnInitializedAsync() => await Load();
+    protected override async Task OnInitializedAsync()
+    {
+        if (!UserSession.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+        await Load();
+    }
 
     private async Task Load()
     {
+        if (!UserSession.UserId.HasValue) return;
+
         var response = await Supabase.From<DeadlineItem>()
+            .Where(x => x.UserId == UserSession.UserId.Value) // Filter
             .Order(x => x.DueDate, Constants.Ordering.Ascending)
             .Get();
         items = response.Models;

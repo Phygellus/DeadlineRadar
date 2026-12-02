@@ -1,8 +1,11 @@
-@page "/"
+@page "/dashboard"
 @rendermode InteractiveServer
 @using DeadlineRadar.Models
 @using DeadlineRadar.Models.Enums
+@using DeadlineRadar.Services
 @inject Supabase.Client Supabase
+@inject UserSession UserSession
+@inject NavigationManager Nav
 
 <PageTitle>Dashboard — Deadline Radar</PageTitle>
 
@@ -84,7 +87,20 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var all = (await Supabase.From<DeadlineItem>().Get()).Models;
+        Console.WriteLine(UserSession.IsAuthenticated ? "User is authenticated." : "User is NOT authenticated.");
+        if (!UserSession.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        if (!UserSession.UserId.HasValue) return;
+
+        var response = await Supabase.From<DeadlineItem>()
+            .Where(x => x.UserId == UserSession.UserId.Value) // Filter
+            .Get();
+            
+        var all = response.Models;
 
         total           = all.Count;
         completedCount  = all.Count(d => d.Status == (int)ItemStatus.Completed);

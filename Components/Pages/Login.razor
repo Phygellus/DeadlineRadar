@@ -1,0 +1,92 @@
+@page "/login"
+@rendermode InteractiveServer
+@using DeadlineRadar.Services
+@inject AuthService Auth
+@inject UserSession UserSession
+@inject NavigationManager Nav
+
+<PageTitle>Login — Deadline Radar</PageTitle>
+
+<div style="min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--dr-surface-alt);">
+    <div class="card" style="width:100%; max-width:420px;">
+        <div style="text-align:center; margin-bottom:1.5rem;">
+            <div style="font-size:1.8rem; font-weight:800; color:var(--dr-black);">
+                <span style="color:var(--dr-primary);">●</span> Deadline Radar
+            </div>
+            <p style="color:var(--dr-text-muted); font-size:.85rem; margin-top:.25rem;">
+                Sign in to manage your deadlines
+            </p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div style="background:#fff1f1; color:var(--dr-primary); padding:.65rem .75rem; border-radius:8px; font-size:.85rem; margin-bottom:1rem;">
+                @error
+            </div>
+        }
+
+        <EditForm Model="model" OnValidSubmit="HandleLogin">
+            <DataAnnotationsValidator />
+            <div class="form-group">
+                <label class="form-label">Email</label>
+                <InputText class="form-control" @bind-Value="model.Email" type="email" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <InputText class="form-control" @bind-Value="model.Password" type="password" />
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;" disabled="@isProcessing">
+                @(isProcessing ? "Signing in…" : "Sign In")
+            </button>
+        </EditForm>
+
+        <p style="text-align:center; margin-top:1.25rem; font-size:.85rem; color:var(--dr-text-muted);">
+            No account? <a href="/register" style="font-weight:600;">Register here</a>
+        </p>
+    </div>
+</div>
+
+@code {
+    private LoginModel model = new();
+    private string? error;
+    private bool isProcessing;
+
+    protected override void OnInitialized()
+    {
+        if (UserSession.IsAuthenticated)
+            Nav.NavigateTo("/dashboard", forceLoad: false);
+    }
+
+@code {
+    private async Task HandleLogin()
+    {
+        isProcessing = true;
+        error = null;
+
+        var (success, err) = await Auth.LoginAsync(model.Email, model.Password);
+
+        if (success)
+        {
+            // Force Blazor to re-evaluate the layout and routing
+            // Removing forceLoad: true keeps the SignalR circuit alive
+            Nav.NavigateTo("/dashboard", forceLoad: false);
+        }
+        else
+        {
+            error = err;
+        }
+
+        isProcessing = false;
+    }
+}
+    public class LoginModel
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.EmailAddress]
+        public string Email { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.MinLength(6)]
+        public string Password { get; set; } = string.Empty;
+    }
+}

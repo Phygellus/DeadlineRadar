@@ -51,9 +51,7 @@ public class AuthService
                 return (false, "Registration failed. Please try again.");
 
             // 4. Log them in immediately (no email confirmation)
-            _session.UserId = created.Id;
-            _session.Email = created.Email;
-            _session.FullName = created.FullName;
+            _session.SetUser(created.Id, created.Email, created.FullName);
 
             return (true, null);
         }
@@ -63,35 +61,51 @@ public class AuthService
         }
     }
 
-    public async Task<(bool Success, string? Error)> LoginAsync(string email, string password)
+public async Task<(bool Success, string? Error)> LoginAsync(string email, string password)
+{
+    try
     {
-        try
+        email = email.Trim().ToLowerInvariant();
+
+        // Optional: Log to the server console to debug
+        Console.WriteLine($"Attempting login for: {email}");
+
+        var response = await _supabase.From<User>()
+            .Where(u => u.Email == email)
+            .Get();
+
+        var user = response.Models.FirstOrDefault();
+        
+        if (user is null)
         {
-            email = email.Trim().ToLowerInvariant();
-
-            var response = await _supabase.From<User>()
-                .Where(u => u.Email == email)
-                .Get();
-
-            var user = response.Models.FirstOrDefault();
-            if (user is null || string.IsNullOrEmpty(user.PasswordHash))
-                return (false, "Invalid email or password.");
-
-            if (!BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
-                return (false, "Invalid email or password.");
-
-            _session.UserId = user.Id;
-            _session.Email = user.Email;
-            _session.FullName = user.FullName;
-
-            return (true, null);
+            Console.WriteLine("User not found in database.");
+            return (false, "Invalid email or password.");
         }
-        catch (Exception ex)
+
+        if (string.IsNullOrEmpty(user.PasswordHash))
         {
-            return (false, ex.Message);
+            Console.WriteLine("User found but password_hash is null or empty.");
+            return (false, "Invalid email or password.");
         }
+
+        bool isPasswordValid = BCrypt.Net.BCrypt.Verify(password, user.PasswordHash);
+        
+        if (!isPasswordValid)
+        {
+            Console.WriteLine("Password verification failed.");
+            return (false, "Invalid email or password.");
+        }
+
+        _session.SetUser(user.Id, user.Email, user.FullName);
+        Console.WriteLine($"Login successful for User ID: {user.Id}");
+        return (true, null);
     }
-
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Login exception: {ex.Message}");
+        return (false, ex.Message);
+    }
+}
     public Task LogoutAsync()
     {
         _session.Clear();

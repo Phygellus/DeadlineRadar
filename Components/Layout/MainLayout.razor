@@ -1,14 +1,66 @@
 ﻿@inherits LayoutComponentBase
+@using DeadlineRadar.Services
+@implements IDisposable
+@inject UserSession UserSession
+@inject NavigationManager Nav
 
 <div class="layout">
-    <NavMenu />
-    <main class="layout-content">
-        @Body
-    </main>
+    @if (UserSession.IsAuthenticated)
+    {
+        <NavMenu />
+        <main class="layout-content">
+            @Body
+        </main>
+    }
+    else
+    {
+        @* If not logged in, render only the body (which should be Login/Register) *@
+        <main class="layout-content" style="width: 100%;">
+            @Body
+        </main>
+    }
 </div>
 
-<div id="blazor-error-ui">
-    An unhandled error has occurred.
-    <a href="" class="reload">Reload</a>
-    <a class="dismiss">🗙</a>
-</div>
+@code {
+    protected override void OnInitialized()
+    {
+        // Listen for login/logout events
+        UserSession.OnChange += OnAuthStateChanged;
+        
+        // Initial check when page first loads
+        EnforceAuth();
+    }
+
+    private void OnAuthStateChanged()
+    {
+        // When AuthService calls SetUser, this fires.
+        // InvokeAsync forces the UI to re-render immediately.
+        InvokeAsync(() =>
+        {
+            EnforceAuth();
+            StateHasChanged();
+        });
+    }
+
+    private void EnforceAuth()
+    {
+        var uri = Nav.ToBaseRelativePath(Nav.Uri).ToLower();
+        bool isAuthPage = uri.StartsWith("login") || uri.StartsWith("register");
+
+        // If not logged in and not on login/register -> go to login
+        if (!UserSession.IsAuthenticated && !isAuthPage)
+        {
+            Nav.NavigateTo("/login", forceLoad: false);
+        }
+        // If logged in and on login/register -> go to dashboard
+        else if (UserSession.IsAuthenticated && isAuthPage)
+        {
+            Nav.NavigateTo("/", forceLoad: false);
+        }
+    }
+
+    public void Dispose()
+    {
+        UserSession.OnChange -= OnAuthStateChanged;
+    }
+}
