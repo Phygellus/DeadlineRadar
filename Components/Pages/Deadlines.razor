@@ -2,8 +2,11 @@
 @rendermode InteractiveServer
 @using DeadlineRadar.Models
 @using DeadlineRadar.Models.Enums
+@using DeadlineRadar.Services
 @using Supabase.Postgrest
 @inject Supabase.Client Supabase
+@inject UserSession UserSession
+@inject NavigationManager Nav
 
 <PageTitle>Deadlines — Deadline Radar</PageTitle>
 
@@ -20,7 +23,7 @@
     {
         <div class="card" style="margin-bottom:1.5rem;">
             <h3 class="card-title">@(editItem.Id == 0 ? "New Deadline" : "Edit Deadline")</h3>
-            <EditForm Model="editItem" OnValidSubmit="Save">
+            <EditForm Model="editItem" OnValidSubmit="Save" FormName="deadlineForm">
                 <DataAnnotationsValidator />
                 <div class="grid grid-2">
                     <div class="form-group">
@@ -136,11 +139,22 @@
     private ItemStatus editStatus = ItemStatus.NotStarted;
     private bool showForm;
 
-    protected override async Task OnInitializedAsync() => await Load();
+    protected override async Task OnInitializedAsync()
+    {
+        if (!UserSession.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+        await Load();
+    }
 
     private async Task Load()
     {
+        if (!UserSession.UserId.HasValue) return;
+
         var response = await Supabase.From<DeadlineItem>()
+            .Where(x => x.UserId == UserSession.UserId.Value) // Filter by logged in user
             .Order(x => x.Priority, Constants.Ordering.Ascending)
             .Order(x => x.DueDate, Constants.Ordering.Ascending)
             .Get();
@@ -186,9 +200,12 @@
 
     private async Task Save()
     {
+        if (!UserSession.UserId.HasValue) return;
+
         editItem.Type = (int)editType;
         editItem.Status = (int)editStatus;
         editItem.UpdatedAt = DateTime.UtcNow;
+        editItem.UserId = UserSession.UserId.Value; // Ensure it belongs to this user
 
         if (editItem.Id == 0)
         {

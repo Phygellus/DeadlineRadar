@@ -1,4 +1,6 @@
+using System.ComponentModel.DataAnnotations;
 using Supabase.Postgrest.Attributes;
+using System.Text.Json.Serialization;
 using Supabase.Postgrest.Models;
 using DeadlineRadar.Models.Enums;
 
@@ -44,5 +46,6 @@ public class DeadlineItem : BaseModel
     public DateTime UpdatedAt { get; set; }
 
     // Not mapped to DB, just a helper property
+    [JsonIgnore]
     public bool IsOverdue => Status != (int)ItemStatus.Completed && DueDate < DateTime.Now;
 }
