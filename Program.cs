@@ -17,6 +17,7 @@ builder.Services.AddSupabase(supabaseUrl, supabaseKey);
 builder.Services.AddScoped<UserSession>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ReminderService>();
+builder.Services.AddScoped<OcrService>();
 
 builder.Services.AddHostedService<ReminderWorker>();
 

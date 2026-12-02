@@ -1,9 +1,12 @@
 @page "/ocr"
 @rendermode InteractiveServer
 @using DeadlineRadar.Models
-@using System.Text.RegularExpressions
+@using DeadlineRadar.Services
 @using Microsoft.AspNetCore.Components.Forms
 @inject Supabase.Client Supabase
+@inject UserSession UserSession
+@inject OcrService OcrService
+@inject NavigationManager Nav
 
 <PageTitle>OCR Schedule — Deadline Radar</PageTitle>
 
@@ -29,27 +32,36 @@
                     @(isProcessing ? "Parsing…" : "Run OCR")
                 </button>
             </div>
-            <p style="font-size:.8rem; color:var(--dr-text-muted); margin-top:1rem;">
-                <strong>Note:</strong> Plug in Tesseract / IronOcr inside <code>RunOcr</code>.
-            </p>
         </div>
 
         <div class="card">
-            <h3 class="card-title">2. Parsed Courses</h3>
+            <h3 class="card-title">2. Review & Save Courses</h3>
             @if (parsed.Count == 0)
             {
                 <p style="color:var(--dr-text-muted);">Nothing parsed yet.</p>
             }
             else
             {
+                <p style="font-size:0.85rem; color:var(--dr-text-muted);">Please check the generated list. You can edit the subject titles and room numbers before saving.</p>
+                
                 @foreach (var c in parsed)
                 {
-                    <div style="padding:.5rem 0; border-bottom:1px solid var(--dr-border);">
-                        <strong>@c.CourseCode</strong> — @c.CourseName
-                        <div style="font-size:.8rem; color:var(--dr-text-muted);">@c.Instructor · @c.Room</div>
+                    <div style="padding:1rem 0; border-bottom:1px solid var(--dr-border); display:grid; grid-template-columns: 1fr 2fr 1fr; gap:0.5rem;">
+                        <div class="form-group" style="margin:0;">
+                            <label class="form-label" style="font-size:0.7rem;">Code</label>
+                            <InputText class="form-control" @bind-Value="c.CourseCode" />
+                        </div>
+                        <div class="form-group" style="margin:0;">
+                            <label class="form-label" style="font-size:0.7rem;">Subject Name</label>
+                            <InputText class="form-control" @bind-Value="c.CourseName" />
+                        </div>
+                        <div class="form-group" style="margin:0;">
+                            <label class="form-label" style="font-size:0.7rem;">Room</label>
+                            <InputText class="form-control" @bind-Value="c.Room" />
+                        </div>
                     </div>
                 }
-                <button class="btn btn-primary" style="margin-top:1rem;" @onclick="SaveParsed">
+                <button class="btn btn-primary" style="margin-top:1rem; width:100%;" @onclick="SaveParsed">
                     Save @parsed.Count Course(s)
                 </button>
             }
@@ -62,6 +74,13 @@
     private string? previewUrl;
     private bool isProcessing;
     private List<Course> parsed = new();
+    private string rawText = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        if (!UserSession.IsAuthenticated)
+            Nav.NavigateTo("/login");
+    }
 
     private async Task OnFileSelected(InputFileChangeEventArgs e)
     {
@@ -76,43 +95,36 @@
     private async Task RunOcr()
     {
         if (imageBytes is null) return;
+        
         isProcessing = true;
-
-        // TODO: plug real OCR here (Tesseract / IronOcr)
-        string rawText = string.Empty;
-
-        parsed = ParseSchedule(rawText);
-        isProcessing = false;
-        await Task.CompletedTask;
-    }
-
-    private static List<Course> ParseSchedule(string text)
-    {
-        var list = new List<Course>();
-        if (string.IsNullOrWhiteSpace(text)) return list;
-
-        var pattern = new Regex(
-            @"(?<code>[A-Z]{2,5}\s?\d{2,4})\s*[-–]\s*(?<name>[^\n-]+?)\s*[-–]\s*(?<time>[^\n-]+?)\s*[-–]\s*(?<room>Rm\s?\w+)",
-            RegexOptions.IgnoreCase);
-
-        foreach (Match m in pattern.Matches(text))
+        try
         {
-            list.Add(new Course
-            {
-                CourseCode   = m.Groups["code"].Value.Trim(),
-                CourseName   = m.Groups["name"].Value.Trim(),
-                Room         = m.Groups["room"].Value.Trim(),
-                ScheduleJson = $"{{\"time\":\"{m.Groups["time"].Value.Trim()}\"}}",
-                CreatedAt    = DateTime.UtcNow
-            });
+            rawText = OcrService.ExtractText(imageBytes); 
+            parsed = OcrService.ParseSchedule(rawText);
         }
-        return list;
+        catch (Exception ex)
+        {
+            Console.WriteLine($"OCR Error: {ex.Message}");
+        }
+        finally
+        {
+            isProcessing = false;
+        }
     }
 
     private async Task SaveParsed()
     {
-        if (parsed.Count > 0)
-            await Supabase.From<Course>().Insert(parsed);
+        if (!UserSession.UserId.HasValue || parsed.Count == 0) return;
+
+        foreach (var c in parsed)
+            c.UserId = UserSession.UserId.Value;
+
+        await Supabase.From<Course>().Insert(parsed);
         parsed.Clear();
+        rawText = string.Empty;
+        imageBytes = null;
+        previewUrl = null;
+        
+        Nav.NavigateTo("/courses"); // Redirect to see the results
     }
 }
