@@ -51,9 +51,9 @@ public class DeadlineItem : BaseModel
     {
         get 
         {
-            var phtZone = TimeZoneInfo.FindSystemTimeZoneById("Singapore Standard Time");
-            var nowPht = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, phtZone);
-            var dueDatePht = TimeZoneInfo.ConvertTimeFromUtc(DueDate, phtZone);
+            var phtOffset = TimeSpan.FromHours(8);
+            var nowPht = DateTime.UtcNow.Add(phtOffset);
+            var dueDatePht = DueDate.ToUniversalTime().Add(phtOffset);
             
             return Status != (int)ItemStatus.Completed && dueDatePht < nowPht;
         }

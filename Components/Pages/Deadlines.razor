@@ -126,8 +126,8 @@
                                 <span class="badge badge-@typeEnum.ToString().ToLower()">@typeEnum</span>
                             </td>
                             @{
-                                var phtZone = TimeZoneInfo.FindSystemTimeZoneById("Singapore Standard Time");
-                                var displayTime = TimeZoneInfo.ConvertTimeFromUtc(item.DueDate, phtZone);
+                                // Convert UTC to PHT manually
+                                var displayTime = item.DueDate.AddHours(8);
                             }
                             <td style="padding:.75rem 1rem;">@displayTime.ToString("MMM d, yyyy h:mm tt")</td>
                             <td style="padding:.75rem 1rem;">
@@ -196,8 +196,7 @@
 private void Edit(DeadlineItem item)
 {
     var phtZone = TimeZoneInfo.FindSystemTimeZoneById("Singapore Standard Time");
-    var localDueDate = TimeZoneInfo.ConvertTimeFromUtc(item.DueDate, phtZone);
-
+    var localDueDate = item.DueDate.AddHours(8);
     editItem = new DeadlineItem
     {
         Id = item.Id,
@@ -227,11 +226,9 @@ private async Task Save()
     {
         var localDateTime = DateTime.SpecifyKind(editItem.DueDate.Date.Add(parsedTime), DateTimeKind.Unspecified);
         
-        // Convert Philippine Time to UTC
-        var phtZone = TimeZoneInfo.FindSystemTimeZoneById("Singapore Standard Time"); // Windows ID for PHT (UTC+8)
-        editItem.DueDate = TimeZoneInfo.ConvertTimeToUtc(localDateTime, phtZone);
+        // Convert PHT to UTC manually (-8 hours)
+        editItem.DueDate = localDateTime.AddHours(-8);
     }
-
     editItem.Type = (int)editType;
     editItem.Status = (int)editStatus;
     editItem.UpdatedAt = DateTime.UtcNow;
