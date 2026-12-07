@@ -69,7 +69,13 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; padding:.55rem 0; border-bottom:1px solid var(--dr-border);">
                         <div>
                             <div style="font-weight:600;">@item.Title</div>
-                            <div style="font-size:.75rem; color:var(--dr-text-muted);">@item.DueDate.ToString("ddd, MMM d · HH:mm")</div>
+                            @{
+                                var phtZone = TimeZoneInfo.FindSystemTimeZoneById("Singapore Standard Time");
+                                var displayTime = TimeZoneInfo.ConvertTimeFromUtc(item.DueDate, phtZone);
+                            }
+                            <div style="font-size:.75rem; color:var(--dr-text-muted);">
+                                @displayTime.ToString("ddd, MMM d · h:mm tt")
+                            </div>
                         </div>
                         <span class="badge badge-@t.ToString().ToLower()">@t</span>
                     </div>

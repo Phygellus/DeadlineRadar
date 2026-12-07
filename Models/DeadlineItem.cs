@@ -47,5 +47,14 @@ public class DeadlineItem : BaseModel
 
     // Not mapped to DB, just a helper property
     [JsonIgnore]
-    public bool IsOverdue => Status != (int)ItemStatus.Completed && DueDate < DateTime.Now;
-}
+    public bool IsOverdue 
+    {
+        get 
+        {
+            var phtZone = TimeZoneInfo.FindSystemTimeZoneById("Singapore Standard Time");
+            var nowPht = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, phtZone);
+            var dueDatePht = TimeZoneInfo.ConvertTimeFromUtc(DueDate, phtZone);
+            
+            return Status != (int)ItemStatus.Completed && dueDatePht < nowPht;
+        }
+    }}

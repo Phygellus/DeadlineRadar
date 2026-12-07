@@ -125,7 +125,11 @@
                             <td style="padding:.75rem 1rem;">
                                 <span class="badge badge-@typeEnum.ToString().ToLower()">@typeEnum</span>
                             </td>
-                            <td style="padding:.75rem 1rem;">@item.DueDate.ToString("MMM d, yyyy h:mm tt")</td>
+                            @{
+                                var phtZone = TimeZoneInfo.FindSystemTimeZoneById("Singapore Standard Time");
+                                var displayTime = TimeZoneInfo.ConvertTimeFromUtc(item.DueDate, phtZone);
+                            }
+                            <td style="padding:.75rem 1rem;">@displayTime.ToString("MMM d, yyyy h:mm tt")</td>
                             <td style="padding:.75rem 1rem;">
                                 <span class="badge badge-@statusEnum.ToString().ToLower()">@statusEnum</span>
                             </td>
@@ -189,59 +193,63 @@
         showForm = true;
     }
 
-    private void Edit(DeadlineItem item)
-    {
-        editItem = new DeadlineItem
-        {
-            Id = item.Id,
-            Title = item.Title,
-            Description = item.Description,
-            Type = item.Type,
-            DueDate = item.DueDate,
-            Priority = item.Priority,
-            Status = item.Status,
-            CourseId = item.CourseId,
-            UserId = item.UserId,
-            IsReminderEnabled = item.IsReminderEnabled
-        };
-        // Format the existing time as "HH:mm" for the HTML input
-        editTimeString = item.DueDate.ToString("HH:mm"); 
-        editType = (ItemType)item.Type;
-        editStatus = (ItemStatus)item.Status;
-        showForm = true;
-    }
+private void Edit(DeadlineItem item)
+{
+    var phtZone = TimeZoneInfo.FindSystemTimeZoneById("Singapore Standard Time");
+    var localDueDate = TimeZoneInfo.ConvertTimeFromUtc(item.DueDate, phtZone);
 
+    editItem = new DeadlineItem
+    {
+        Id = item.Id,
+        Title = item.Title,
+        Description = item.Description,
+        Type = item.Type,
+        DueDate = localDueDate, 
+        Priority = item.Priority,
+        Status = item.Status,
+        CourseId = item.CourseId,
+        UserId = item.UserId,
+        IsReminderEnabled = item.IsReminderEnabled
+    };
+    
+    editTimeString = localDueDate.ToString("HH:mm"); 
+    editType = (ItemType)item.Type;
+    editStatus = (ItemStatus)item.Status;
+    showForm = true;
+}
     private void Cancel() => showForm = false;
 
-    private async Task Save()
+private async Task Save()
+{
+    if (!UserSession.UserId.HasValue) return;
+
+    if (TimeSpan.TryParseExact(editTimeString, @"hh\:mm", CultureInfo.InvariantCulture, out TimeSpan parsedTime))
     {
-        if (!UserSession.UserId.HasValue) return;
-
-        // Parse the string back to a TimeSpan and combine it with the Date
-        if (TimeSpan.TryParseExact(editTimeString, @"hh\:mm", CultureInfo.InvariantCulture, out TimeSpan parsedTime))
-        {
-            editItem.DueDate = editItem.DueDate.Date.Add(parsedTime);
-        }
-
-        editItem.Type = (int)editType;
-        editItem.Status = (int)editStatus;
-        editItem.UpdatedAt = DateTime.UtcNow;
-        editItem.UserId = UserSession.UserId.Value;
-
-        if (editItem.Id == 0)
-        {
-            editItem.CreatedAt = DateTime.UtcNow;
-            await Supabase.From<DeadlineItem>().Insert(editItem);
-        }
-        else
-        {
-            await Supabase.From<DeadlineItem>().Update(editItem);
-        }
-
-        showForm = false;
-        await Load();
+        var localDateTime = DateTime.SpecifyKind(editItem.DueDate.Date.Add(parsedTime), DateTimeKind.Unspecified);
+        
+        // Convert Philippine Time to UTC
+        var phtZone = TimeZoneInfo.FindSystemTimeZoneById("Singapore Standard Time"); // Windows ID for PHT (UTC+8)
+        editItem.DueDate = TimeZoneInfo.ConvertTimeToUtc(localDateTime, phtZone);
     }
 
+    editItem.Type = (int)editType;
+    editItem.Status = (int)editStatus;
+    editItem.UpdatedAt = DateTime.UtcNow;
+    editItem.UserId = UserSession.UserId.Value;
+
+    if (editItem.Id == 0)
+    {
+        editItem.CreatedAt = DateTime.UtcNow;
+        await Supabase.From<DeadlineItem>().Insert(editItem);
+    }
+    else
+    {
+        await Supabase.From<DeadlineItem>().Update(editItem);
+    }
+
+    showForm = false;
+    await Load();
+}
     private async Task BumpPriority(DeadlineItem item)
     {
         item.Priority = item.Priority == 1 ? 5 : item.Priority - 1;
