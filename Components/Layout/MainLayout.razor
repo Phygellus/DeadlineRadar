@@ -55,7 +55,7 @@
         // If logged in and on login/register -> go to dashboard
         else if (UserSession.IsAuthenticated && isAuthPage)
         {
-            Nav.NavigateTo("/", forceLoad: false);
+            Nav.NavigateTo("/dashboard", forceLoad: false);
         }
     }
 
