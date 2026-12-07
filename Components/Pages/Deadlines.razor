@@ -4,6 +4,7 @@
 @using DeadlineRadar.Models.Enums
 @using DeadlineRadar.Services
 @using Supabase.Postgrest
+@using System.Globalization
 @inject Supabase.Client Supabase
 @inject UserSession UserSession
 @inject NavigationManager Nav
@@ -23,7 +24,7 @@
     {
         <div class="card" style="margin-bottom:1.5rem;">
             <h3 class="card-title">@(editItem.Id == 0 ? "New Deadline" : "Edit Deadline")</h3>
-            <EditForm Model="editItem" OnValidSubmit="Save" FormName="deadlineForm">
+            <EditForm Model="editItem" OnValidSubmit="Save" FormName="DeadlineForm">
                 <DataAnnotationsValidator />
                 <div class="grid grid-2">
                     <div class="form-group">
@@ -40,10 +41,19 @@
                             }
                         </InputSelect>
                     </div>
-                    <div class="form-group">
-                        <label class="form-label">Due Date</label>
-                        <InputDate class="form-control" @bind-Value="editItem.DueDate" />
+                    
+                    <div class="grid grid-2" style="gap: 0.5rem;">
+                        <div class="form-group">
+                            <label class="form-label">Due Date</label>
+                            <InputDate class="form-control" @bind-Value="editItem.DueDate" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Due Time</label>
+                            <!-- Bind to the string instead -->
+                            <InputText type="time" class="form-control" @bind-Value="editTimeString" />
+                        </div>
                     </div>
+
                     <div class="form-group">
                         <label class="form-label">Priority (1 = Highest)</label>
                         <InputNumber class="form-control" @bind-Value="editItem.Priority" min="1" max="5" />
@@ -89,7 +99,7 @@
                         <th style="text-align:left; padding:.75rem 1rem;">Priority</th>
                         <th style="text-align:left; padding:.75rem 1rem;">Title</th>
                         <th style="text-align:left; padding:.75rem 1rem;">Type</th>
-                        <th style="text-align:left; padding:.75rem 1rem;">Due</th>
+                        <th style="text-align:left; padding:.75rem 1rem;">Due Date & Time</th>
                         <th style="text-align:left; padding:.75rem 1rem;">Status</th>
                         <th style="text-align:right; padding:.75rem 1rem;">Actions</th>
                     </tr>
@@ -115,7 +125,7 @@
                             <td style="padding:.75rem 1rem;">
                                 <span class="badge badge-@typeEnum.ToString().ToLower()">@typeEnum</span>
                             </td>
-                            <td style="padding:.75rem 1rem;">@item.DueDate.ToString("MMM d, yyyy HH:mm")</td>
+                            <td style="padding:.75rem 1rem;">@item.DueDate.ToString("MMM d, yyyy h:mm tt")</td>
                             <td style="padding:.75rem 1rem;">
                                 <span class="badge badge-@statusEnum.ToString().ToLower()">@statusEnum</span>
                             </td>
@@ -138,6 +148,7 @@
     private ItemType editType = ItemType.Assignment;
     private ItemStatus editStatus = ItemStatus.NotStarted;
     private bool showForm;
+    private string editTimeString = "23:59"; 
 
     protected override async Task OnInitializedAsync()
     {
@@ -154,7 +165,7 @@
         if (!UserSession.UserId.HasValue) return;
 
         var response = await Supabase.From<DeadlineItem>()
-            .Where(x => x.UserId == UserSession.UserId.Value) // Filter by logged in user
+            .Where(x => x.UserId == UserSession.UserId.Value)
             .Order(x => x.Priority, Constants.Ordering.Ascending)
             .Order(x => x.DueDate, Constants.Ordering.Ascending)
             .Get();
@@ -163,14 +174,16 @@
 
     private void CreateNew()
     {
+        var defaultDate = DateTime.Now.AddDays(7).Date;
         editItem = new DeadlineItem
         {
-            DueDate = DateTime.Now.AddDays(7),
+            DueDate = defaultDate,
             Type = (int)ItemType.Assignment,
             Status = (int)ItemStatus.NotStarted,
             Priority = 3,
             IsReminderEnabled = true
         };
+        editTimeString = "23:59"; // Default to 11:59 PM
         editType = ItemType.Assignment;
         editStatus = ItemStatus.NotStarted;
         showForm = true;
@@ -191,6 +204,8 @@
             UserId = item.UserId,
             IsReminderEnabled = item.IsReminderEnabled
         };
+        // Format the existing time as "HH:mm" for the HTML input
+        editTimeString = item.DueDate.ToString("HH:mm"); 
         editType = (ItemType)item.Type;
         editStatus = (ItemStatus)item.Status;
         showForm = true;
@@ -202,10 +217,16 @@
     {
         if (!UserSession.UserId.HasValue) return;
 
+        // Parse the string back to a TimeSpan and combine it with the Date
+        if (TimeSpan.TryParseExact(editTimeString, @"hh\:mm", CultureInfo.InvariantCulture, out TimeSpan parsedTime))
+        {
+            editItem.DueDate = editItem.DueDate.Date.Add(parsedTime);
+        }
+
         editItem.Type = (int)editType;
         editItem.Status = (int)editStatus;
         editItem.UpdatedAt = DateTime.UtcNow;
-        editItem.UserId = UserSession.UserId.Value; // Ensure it belongs to this user
+        editItem.UserId = UserSession.UserId.Value;
 
         if (editItem.Id == 0)
         {
